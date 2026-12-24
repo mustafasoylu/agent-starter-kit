@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# The same command in Claude Code, Codex, OpenCode, Pi and a terminal. See skills/ui-audit/SKILL.md.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd -P)
+command -v node >/dev/null || { echo "ui-audit: node is needed" >&2; exit 2; }
+tool="$here/../tool"
+# The command is the first argument that is neither an option nor an option's value, as
+# ui-audit.mjs reads it; options may come first.
+command="" value=""
+for a in "$@"; do
+  if [ -n "$value" ]; then value=""; continue; fi
+  case $a in
+    --out | --config | --url | --must-not-show) value=1 ;;
+    -*) ;;
+    *) command=$a; break ;;
+  esac
+done
+if [ "$command" = login-run ]; then
+  # Checked before node loads any module: login-run runs only code an agent cannot edit,
+  # so nothing of it may resolve into a checkout or through a link.
+  tool=$(cd "$tool" && pwd -P)
+  for start in "$here" "$tool"; do
+    d=$start
+    while :; do
+      [ ! -e "$d/.git" ] || { echo "ui-audit: login-run runs only the installed copy; $start is in the checkout $d" >&2; exit 2; }
+      [ "$d" != / ] || break
+      d=$(dirname "$d")
+    done
+  done
+  if [ -n "$(find "$tool" -type l -print -quit)" ]; then
+    echo "ui-audit: login-run runs only the installed copy; $tool holds a link" >&2; exit 2
+  fi
+fi
+exec node "$tool/ui-audit.mjs" "$@"

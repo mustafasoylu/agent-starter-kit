@@ -1,0 +1,20 @@
+# ~/.apm/apm.yml (user scope). Replace HOME_DIR with the real home path (no ~).
+# If the file already exists, add only the lines under `apm:` that were chosen.
+# Install from the home folder: cd ~ && apm install -g && apm compile -g
+name: my-agents
+version: 1.0.0
+targets: [claude]          # add codex and/or opencode if you use them
+dependencies:
+  apm:
+    - HOME_DIR/.local/share/agent-kit/packages/base
+    - HOME_DIR/.local/share/agent-kit/packages/mine
+    # - HOME_DIR/.local/share/agent-kit/packages/guards
+    # - HOME_DIR/.local/share/agent-kit/packages/paseo
+    # - HOME_DIR/.local/share/agent-kit/packages/ui
+    # Memory (phase 8): the rule plus agentmemory's own skills, same version as the server.
+    # - HOME_DIR/.local/share/agent-kit/packages/memory
+    # - rohitg00/agentmemory/plugin/skills/memory-discipline#v0.9.35
+    # - rohitg00/agentmemory/plugin/skills/lesson#v0.9.35
+    # - rohitg00/agentmemory/plugin/skills/recall#v0.9.35
+    # - rohitg00/agentmemory/plugin/skills/remember#v0.9.35
+    # - rohitg00/agentmemory/plugin/skills/forget#v0.9.35

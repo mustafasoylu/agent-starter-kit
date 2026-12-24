@@ -1,0 +1,19 @@
+# Linux: ~/.config/systemd/user/agentmemory.service
+# Replace NODE_BIN with the folder of `command -v node`, AGENTMEMORY with
+# `command -v agentmemory`.
+# On macOS the command starts the server and returns, hence oneshot + RemainAfterExit.
+# NOT TESTED ON LINUX: if `agentmemory` stays in the foreground there, use Type=simple and
+# drop RemainAfterExit and ExecStop.
+[Unit]
+Description=agentmemory
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PATH=NODE_BIN:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/.agentmemory
+ExecStart=AGENTMEMORY
+ExecStop=AGENTMEMORY stop
+
+[Install]
+WantedBy=default.target

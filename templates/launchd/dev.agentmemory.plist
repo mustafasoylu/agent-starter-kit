@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS: ~/Library/LaunchAgents/dev.agentmemory.plist. Replace NODE_BIN (folder of
+     `command -v node`), AGENTMEMORY (`command -v agentmemory`) and HOME_DIR. Keep the label: the health check names it. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>dev.agentmemory</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>NODE_BIN/node</string>
+    <string>AGENTMEMORY</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>NODE_BIN:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>WorkingDirectory</key><string>HOME_DIR/.agentmemory</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>HOME_DIR/.agentmemory/launchd.out.log</string>
+  <key>StandardErrorPath</key><string>HOME_DIR/.agentmemory/launchd.err.log</string>
+</dict>
+</plist>

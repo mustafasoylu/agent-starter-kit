@@ -1,0 +1,20 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__GitKraken__git_push|mcp__GitKraken__git_commit",
+        "hooks": [{ "type": "command", "command": "./scripts/git-push-guard.sh", "timeout": 5 }]
+      },
+      {
+        "matcher": "Bash|mcp__GitKraken__git_branch|mcp__GitKraken__git_worktree",
+        "hooks": [{ "type": "command", "command": "./scripts/branch-fetch-guard.sh", "timeout": 10 }]
+      },
+      {
+        "matcher": "Bash|mcp__GitKraken__git_commit",
+        "hooks": [
+          { "type": "command", "command": "./scripts/semgrep-commit-guard.sh", "timeout": 60, "statusMessage": "Semgrep security check before commit" }
+        ]
+      }
+    ]
+  }
+}

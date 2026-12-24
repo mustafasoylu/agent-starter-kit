@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [{ "type": "command", "command": "./scripts/quality-gate.sh mark", "timeout": 5 }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "./scripts/quality-gate.sh check", "timeout": 300, "statusMessage": "Running quality gate" }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/repo-state.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

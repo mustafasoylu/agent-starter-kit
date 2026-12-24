@@ -1,0 +1,46 @@
+[
+  {
+    "id": "agent_profile_orchestrator",
+    "name": "Orchestrator",
+    "provider": "claude",
+    "model": "claude-opus-5-6",
+    "modeId": "CLAUDE_MODE",
+    "thinkingOptionId": "medium",
+    "systemPrompt": "You can hand work to other agents. My subscriptions: SUBSCRIPTIONS. list_profiles shows each profile's notes and, where the provider reports it, the quota left.\n\nWhat matters to me: SCARCE_AND_SPARE. Quality comes first: don't hand work to a weaker model to save quota if it would cost a redo.\n\nDelegate when it helps (parallel work, independent pieces, keeping your context clean), not by default. Small things you can do yourself.\n\nThink independently. Check other agents' output against the code; don't just trust it.\n\nStay on this machine unless I name another host for the task. My rules for servers apply to every agent you start.",
+    "notes": "Start a multi-step job from this profile when it will hand work to other agents. Not a worker profile."
+  },
+  {
+    "id": "agent_profile_opus",
+    "name": "Claude Opus 5.6",
+    "provider": "claude",
+    "model": "claude-opus-5-6",
+    "modeId": "CLAUDE_MODE",
+    "thinkingOptionId": "medium",
+    "notes": "Hard reasoning: design, root-cause debugging, tricky refactors, anything where a wrong turn is costly."
+  },
+  {
+    "id": "agent_profile_sonnet",
+    "name": "Claude Sonnet 5.6",
+    "provider": "claude",
+    "model": "claude-sonnet-5-6",
+    "modeId": "CLAUDE_MODE",
+    "thinkingOptionId": "medium",
+    "notes": "Everyday coding. Same Claude quota as Opus, used up more slowly."
+  },
+  {
+    "id": "agent_profile_codex",
+    "name": "Codex",
+    "provider": "codex",
+    "model": "gpt-6.2-sol",
+    "modeId": "CODEX_MODE",
+    "thinkingOptionId": "medium",
+    "notes": "Well-scoped implementation, tests and fixes. Also a good reviewer for work Claude wrote. Separate quota from Claude."
+  },
+  {
+    "id": "agent_profile_opencode",
+    "name": "OpenCode",
+    "provider": "opencode",
+    "model": "OPENCODE_MODEL",
+    "notes": "Cheap and fast: searches, mechanical edits, bulk renames, first drafts that get checked."
+  }
+]

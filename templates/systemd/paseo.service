@@ -1,0 +1,18 @@
+# Agent host (Linux): ~/.config/systemd/user/paseo.service
+# Replace NODE_BIN with the folder of `command -v node`, PASEO with `command -v paseo`.
+# PATH must also reach the agent CLIs (claude is in ~/.local/bin).
+# After a Node upgrade through nvm, reinstall Paseo there and update the path.
+[Unit]
+Description=Paseo daemon
+
+[Service]
+Type=simple
+Environment=PATH=NODE_BIN:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PASEO_LISTEN=127.0.0.1:6767
+WorkingDirectory=%h
+ExecStart=PASEO daemon run
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

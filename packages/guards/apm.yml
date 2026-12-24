@@ -1,0 +1,3 @@
+name: guards
+version: 1.0.0
+description: Hooks for safe git use, secret scanning and a quality gate.

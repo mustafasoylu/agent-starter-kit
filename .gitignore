@@ -1,0 +1,8 @@
+# Written during your own install: never commit these.
+/ANSWERS.md
+/PLAN.md
+/LOG.md
+/paseo-profiles.json
+__pycache__/
+node_modules/
+.DS_Store

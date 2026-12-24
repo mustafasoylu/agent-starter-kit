@@ -1,0 +1,303 @@
+#!/usr/bin/env bash
+# Git hook guard for every client (Claude Code, Codex, OpenCode, a plain terminal).
+#   git-guard <event> [hook arguments]
+#   events: pre-commit, pre-merge-commit, prepare-commit-msg, commit-msg, applypatch-msg,
+#           pre-applypatch, pre-rebase, pre-push
+# SETUP.md wires the copy in ~/.local/share/agent-kit/packages/guards. The global git
+# config runs it as config-based hooks (hook.agent-kit-guard-<event>.command/event,
+# git >= 2.54); wiring them is a one-time step in SETUP.md phase 5b. Git runs these
+# before the repo's own hook (.git/hooks or a repo-local core.hooksPath), which still runs,
+# so each repo's hooks are chained, not replaced. Exit 1 = block.
+#
+# Rules (the git rule in the working agreements):
+#   - protected branches (main, master, development, release/*): no commit, merge commit,
+#     cherry-pick, revert, am or rebase that replays commits there, and no push there
+#     (deleting included), unless the one command carries the override naming that branch:
+#       GIT_GUARD_ALLOW_PROTECTED=main git commit ...     (never export it)
+#     prepare-commit-msg is not skipped by --no-verify, so this holds for --no-verify too.
+#   - never force-push (a push that is not a fast-forward of the remote branch, or that
+#     moves an existing remote tag): no override.
+#   - branch names <type>/<kebab> (feature, bugfix, hotfix, refinement; release/<version>),
+#     checked before a branch's first own commit and when it is first pushed; existing
+#     branches keep their names.
+#   - no AI attribution lines (Co-Authored-By: Claude ..., "Generated with Claude Code"),
+#     in the message and in the commits a push sends.
+#   - no secrets (gitleaks: staged changes on commit and merge; on push the commits the
+#     remote does not have, merge resolutions included), with the repo's .gitleaks.toml as
+#     committed at HEAD and its .gitleaksignore. A missing gitleaks is reported and
+#     skipped, like the Claude security gate; a gitleaks that fails blocks.
+# Not checked locally: plumbing (update-ref, reset) and content a repo's own hook adds
+# after these checks (config hooks always run first); the push checks catch both. A
+# reference-transaction hook would see every ref update, but it runs dozens of times per
+# commit (about 1,250 runs for a 30-commit rebase: 6 s), so it is not used.
+# Also only caught at push (accepted, Codex round 5): a --update-refs rebase that drops
+# its only pick moves a protected branch without running prepare-commit-msg, and an
+# indented AI trailer after a quoted diff hunk under --cleanup=verbatim passes the
+# scissors filter.
+set -u
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+PROTECTED='^(main|master|development|release/.+)$'
+BRANCH_NAME='^(main|master|development|(feature|bugfix|hotfix|refinement)/[a-z0-9]+(-[a-z0-9]+)*|release/v?[0-9][0-9A-Za-z.+-]*)$'
+B='(^|[^a-z0-9])' # word start
+# AI tools (not first names people have: "Claude" counts alone or with a model word).
+AI="${B}(anthropic|openai|codex|chatgpt|copilot|gemini|deepseek|gpt-?[0-9]|cursor[[:space:]-]*agent|devin[[:space:]-]*ai|claude[[:space:]]*(<|\$)|claude[[:space:]]+(code|opus|sonnet|haiku|fable|ai|[0-9])([^a-z]|\$))"
+# Trailers (Co-Authored-By:, Assisted-by:, ...) naming an AI tool or an Anthropic/OpenAI
+# address, "Generated with/by ..." lines naming one or AI, and Anthropic's noreply address.
+ATTRIBUTION="^[^a-z0-9]*[a-z-]+-by:[[:space:]]*${AI}|^[^a-z0-9]*[a-z-]+-by:.*@(anthropic|openai)\\.com>|^[^a-z0-9]*generated (with|by)(.*)(${AI}|${B}ai([^a-z0-9]|\$))|noreply@anthropic\\.com"
+ZERO='^0+$'
+
+say() { printf 'git-guard: %s\n' "$*" >&2; }
+block() { say "BLOCKED: $*"; exit 1; }
+matches() { printf '%s\n' "$1" | grep -qE "$2"; }
+
+protected_ok() { # branch: true when the one command's override names exactly this branch
+  if [ "${GIT_GUARD_ALLOW_PROTECTED:-}" = "$1" ]; then
+    say "protected-branch override used for $1"
+    return 0
+  fi
+  return 1
+}
+protected_msg() { # what action, branch
+  block "$1 on protected branch $2. Work on a <type>/<name> branch; for a deliberate one-off, prefix the one command with GIT_GUARD_ALLOW_PROTECTED=$2"
+}
+guard_protected() { # what, branch
+  matches "$2" "$PROTECTED" || return 0
+  protected_ok "$2" || protected_msg "$1" "$2"
+}
+
+attribution_in() { # text on stdin: prints offending lines, true if any
+  grep -iE "$ATTRIBUTION"
+}
+check_message() { # file: block on an attribution line (comment lines too: --cleanup=verbatim keeps them)
+  local file=${1:-} hits
+  [ -n "$file" ] && [ -f "$file" ] || block "no commit message file"
+  # Below a scissors line (commit -v) every line counts (--cleanup=verbatim keeps them)
+  # except the lines of a diff, which may quote attribution text from the changed files.
+  hits=$(awk '/^# -+ >8 -+$/ { cut = 1; next }
+    cut && /^diff --git / { indiff = 1; next }
+    indiff && /^(index |@@|[-+ ]|\\ |(new|deleted) file mode |old mode |new mode |similarity index |dissimilarity index |rename (from|to) |copy (from|to) |Binary files |$)/ { next }
+    { indiff = 0; print }' "$file" | attribution_in) || return 0
+  block "the commit message carries an AI attribution line; remove it:
+$hits"
+}
+
+tmp=""
+# shellcheck disable=SC2329 # run by the EXIT trap
+cleanup() { [ -z "$tmp" ] || rm -rf "$tmp"; }
+trap cleanup EXIT
+tmpdir() { [ -n "$tmp" ] || tmp=$(mktemp -d "${TMPDIR:-/tmp}/git-guard.XXXXXX") || block "cannot make a temp folder"; }
+
+gitleaks_run() { # what, gitleaks arguments...: returns when clean or not installed, else blocks
+  local what=$1 root rc=0
+  shift
+  if ! command -v gitleaks >/dev/null 2>&1; then
+    say "gitleaks is not installed (brew install gitleaks): secret scan skipped"
+    return 0
+  fi
+  root=$(git rev-parse --show-toplevel 2>/dev/null) || root=$PWD
+  tmpdir
+  # The config as committed at HEAD: an uncommitted edit can't switch the scan off. Always
+  # an explicit -c, or gitleaks would load the working tree's .gitleaks.toml.
+  git show HEAD:.gitleaks.toml >"$tmp/gitleaks.toml" 2>/dev/null ||
+    printf '[extend]\nuseDefault = true\n' >"$tmp/gitleaks.toml"
+  local args=(-c "$tmp/gitleaks.toml" --no-banner --redact --no-color --exit-code 3 --log-level warn -v)
+  [ ! -f "$root/.gitleaksignore" ] || args+=(-i "$root/.gitleaksignore")
+  gitleaks "$@" "${args[@]}" "$root" >"$tmp/gitleaks.out" 2>&1 || rc=$?
+  cat "$tmp/gitleaks.out" >&2
+  # gitleaks reports a failing git command (a bad revision, say) as an ERR line and still
+  # exits 0: treat that as a failed scan.
+  if [ "$rc" = 0 ] && grep -q ' ERR ' "$tmp/gitleaks.out"; then rc=1; fi
+  case "$rc" in
+    0) return 0 ;;
+    3) block "gitleaks found a secret in $what: remove it (and rotate it if it was real). A false positive goes in .gitleaksignore as its Fingerprint." ;;
+    *) block "gitleaks failed (exit $rc) scanning $what, so nothing was checked; fix the error above (a broken .gitleaks.toml at HEAD?)" ;;
+  esac
+}
+
+current_branch() { # the checked-out branch, empty when detached
+  local r
+  r=$(git symbolic-ref --quiet HEAD 2>/dev/null) || return 0
+  printf '%s\n' "${r#refs/heads/}"
+}
+
+first_commit() { # branch: true before the branch's first own commit, while it is unpublished
+  local b=$1 n
+  git rev-parse --quiet --verify "refs/heads/$b@{upstream}" >/dev/null 2>&1 && return 1
+  [ -z "$(git for-each-ref --format='%(refname)' "refs/remotes/*/$b" 2>/dev/null)" ] || return 1
+  git rev-parse --quiet --verify "refs/heads/$b" >/dev/null 2>&1 || return 0 # unborn
+  # Its reflog: one entry ("Created from ...") means nothing happened on it yet.
+  if n=$(git reflog show --format=%H "refs/heads/$b" -- 2>/dev/null | wc -l) && [ "$n" -gt 0 ]; then
+    [ "$n" -le 1 ]
+    return
+  fi
+  # No reflog (core.logAllRefUpdates off): its tip is still on another branch or a remote.
+  git for-each-ref --contains "refs/heads/$b" --format='%(refname)' refs/heads refs/remotes 2>/dev/null |
+    grep -vqxF "refs/heads/$b"
+}
+
+check_name() { # branch
+  matches "$1" "$BRANCH_NAME" && return 0
+  block "branch name '$1' does not follow <type>/<kebab-description> (feature/, bugfix/, hotfix/, refinement/, release/<version>). Rename it: git branch -m <type>/<name>"
+}
+
+branch_checks() { # what: name and protection checks for a commit on the current branch
+  local b
+  b=$(current_branch)
+  [ -n "$b" ] || return 0
+  ! first_commit "$b" || check_name "$b"
+  guard_protected "$1" "$b"
+}
+
+pre_commit() {
+  branch_checks "commit"
+}
+
+pre_merge_commit() {
+  branch_checks "merge commit"
+}
+
+in_rebase() { [ -d "$(git rev-parse --git-path rebase-merge 2>/dev/null)" ]; }
+
+rebase_moves_protected() { # during a rebase: block when --update-refs (flag or
+  # rebase.updateRefs) is set to move a protected branch. Git lists the refs it will move
+  # in rebase-merge/update-refs, leaving out branches checked out in other worktrees.
+  local f r
+  f="$(git rev-parse --git-path rebase-merge 2>/dev/null)/update-refs"
+  [ -f "$f" ] || return 0
+  while IFS= read -r r; do
+    case "$r" in refs/heads/*) ;; *) continue ;; esac
+    r=${r#refs/heads/}
+    guard_protected "rebase --update-refs moving" "$r"
+  done <"$f"
+}
+
+prepare_commit_msg() { # message file, source, [commit]: runs for every commit, merge,
+  # cherry-pick and revert, --no-verify too, so the secret scan lives here.
+  branch_checks "commit"
+  check_message "${1:-}"
+  if in_rebase; then
+    # Rebase picks replay commits that were scanned when made. Known gap: a secret typed
+    # into a rebase conflict resolution is not scanned here; the push scan and the
+    # Claude Stop gate's gitleaks catch it.
+    rebase_moves_protected
+  else
+    gitleaks_run "the staged changes" git --pre-commit --staged
+  fi
+}
+
+pre_applypatch() { # git am: the patch is applied to the index
+  branch_checks "git am"
+  gitleaks_run "the applied patch" git --pre-commit --staged
+}
+
+pre_rebase() { # upstream, [branch]: a rebase that replays commits onto a protected branch
+  local upstream=${1:-} b=${2:-}
+  [ -n "$b" ] || b=$(current_branch)
+  [ -n "$b" ] && matches "$b" "$PROTECTED" || return 0
+  # Nothing of its own to replay (a pull --rebase that is a fast-forward): fine.
+  if [ -n "$upstream" ] && [ -z "$(git rev-list -n 1 "$upstream..refs/heads/$b" -- 2>/dev/null)" ] &&
+    git rev-parse --quiet --verify "$upstream^{commit}" >/dev/null 2>&1; then
+    return 0
+  fi
+  protected_ok "$b" || protected_msg "rebase" "$b"
+}
+
+# --- push -----------------------------------------------------------------------------
+
+remote_known=""
+remote_shas() { # url: the commits the destination already has (its advertised refs), once
+  [ -z "$remote_known" ] || return 0
+  tmpdir
+  remote_known="$tmp/remote-known"
+  : >"$remote_known"
+  # Asked from the destination itself: a push URL or stale remote-tracking refs can't hide
+  # commits. If it can't be asked, nothing counts as known and everything is scanned.
+  git ls-remote "$1" 2>/dev/null | while read -r sha _; do
+    git cat-file -e "$sha^{commit}" 2>/dev/null && printf '^%s\n' "$sha"
+  done | sort -u >"$remote_known"
+}
+
+scan_push() { # ref, local sha, remote sha, url: attribution and secrets in what the push sends
+  local rref=$1 lsha=$2 rsha=$3 url=$4 commits hits
+  if matches "$rsha" "$ZERO"; then
+    remote_shas "$url"
+    commits=$( { echo "$lsha"; cat "$remote_known"; } | git rev-list --stdin --) || block "cannot list the commits pushed to $rref"
+  else
+    commits=$(git rev-list "$rsha..$lsha" --) || block "cannot list the commits pushed to $rref"
+  fi
+  [ -n "$commits" ] || return 0
+  hits=$(printf '%s\n' "$commits" | git log --no-walk=unsorted --stdin --format=%B) || block "cannot read the commits pushed to $rref"
+  if hits=$(printf '%s\n' "$hits" | attribution_in); then
+    block "a commit pushed to $rref carries an AI attribution line; reword it before pushing:
+$hits"
+  fi
+  # gitleaks takes git log options on its command line: exact commits when there are few,
+  # else everything reachable (a superset).
+  # Exactly these commits, in chunks that fit gitleaks' command line. remerge shows what a
+  # two-parent merge's resolution changed; -m catches octopus merges.
+  local chunk revs octo
+  tmpdir
+  rm -f "$tmp"/chunk.*
+  printf '%s\n' "$commits" | split -l 400 - "$tmp/chunk."
+  for chunk in "$tmp"/chunk.*; do
+    revs="--no-walk $(paste -sd ' ' - <"$chunk")"
+    gitleaks_run "the commits pushed to $rref" git --log-opts="--diff-merges=remerge $revs"
+    octo=$(git rev-list --stdin --no-walk --min-parents=3 <"$chunk" 2>/dev/null)
+    [ -z "$octo" ] || gitleaks_run "the octopus merges pushed to $rref" git --log-opts="-m --no-walk $(printf '%s\n' "$octo" | paste -sd ' ' -)"
+  done
+}
+
+pre_push() { # remote name or URL, URL
+  local url=${2:-${1:-}} lsha rref rsha name
+  while read -r _ lsha rref rsha; do
+    [ -n "$rref" ] || continue
+    case "$rref" in
+      refs/heads/*)
+        name=${rref#refs/heads/}
+        if matches "$lsha" "$ZERO"; then # a deletion
+          guard_protected "push deleting" "$name"
+          continue
+        fi
+        guard_protected "push" "$name"
+        if matches "$rsha" "$ZERO"; then
+          check_name "$name"
+        elif ! git cat-file -e "$rsha^{commit}" 2>/dev/null ||
+          ! git merge-base --is-ancestor "$rsha" "$lsha" 2>/dev/null; then
+          # A remote tip this repo doesn't have, or one that isn't an ancestor: only a
+          # force-push would get it through.
+          block "push to $name is not a fast-forward (force-push). Never force-push; fetch and merge or rebase on top of the remote branch instead."
+        fi
+        ;;
+      refs/tags/*)
+        matches "$lsha" "$ZERO" && continue
+        if ! matches "$rsha" "$ZERO" && [ "$rsha" != "$lsha" ]; then
+          block "push moves the existing remote tag ${rref#refs/tags/} (force-push). Never force-push; make a new tag instead."
+        fi
+        ;;
+      *)
+        matches "$lsha" "$ZERO" && continue
+        if ! matches "$rsha" "$ZERO" && { ! git cat-file -e "$rsha^{commit}" 2>/dev/null ||
+          ! git merge-base --is-ancestor "$rsha" "$lsha" 2>/dev/null; }; then
+          block "push to $rref is not a fast-forward (force-push). Never force-push."
+        fi
+        ;;
+    esac
+    scan_push "$rref" "$lsha" "$rsha" "$url"
+  done
+}
+
+event=${1:-}
+[ $# -gt 0 ] && shift
+case "$event" in
+  pre-commit) pre_commit ;;
+  pre-merge-commit) pre_merge_commit ;;
+  prepare-commit-msg) prepare_commit_msg "$@" ;;
+  commit-msg | applypatch-msg) check_message "${1:-}" ;;
+  pre-applypatch) pre_applypatch ;;
+  pre-rebase) pre_rebase "$@" ;;
+  pre-push) pre_push "$@" ;;
+  # An event an older wiring registered: never stop git over it.
+  *) say "unknown event '$event' ignored; remove its hook.*.command from the global git config" ;;
+esac
+exit 0
