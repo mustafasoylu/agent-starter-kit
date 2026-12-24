@@ -81,13 +81,17 @@ one, Windows itself on another.
 1. On the next PC, get the kit again and copy `ANSWERS.md` from the first one into the folder.
    The agent starts from it and asks only what is different. Don't copy `PLAN.md` or `LOG.md`:
    they describe the other PC.
-2. If you changed rules, also copy your own `packages` folder (`~/.local/share/agent-kit/packages`
-   in WSL and in Windows) from a PC that is set up **the same way**. The one from Windows itself
-   lacks the hooks.
+2. If you changed rules, also copy `~/.local/share/agent-kit/packages` from the first PC into the
+   kit folder on the next one, as `packages-from-other-pc`. For the installing agent: compare it
+   with the kit's `packages/`, show the user the differences, and put the ones they want into
+   `packages/` before step 4 of phase 5. Never copy it over the installed packages. `mine` names
+   the other PC, so adapt it. If the hooks are missing there, that PC runs in Windows itself:
+   that is no reason to leave them out in WSL 2.
 3. Sign in to the agents on each PC yourself. Never copy login files, keys or `.env` files.
 
 Rules and memory don't sync between PCs: a change on one has to be made on the others. A private
 git repo for your `packages` folder makes that easier.
 
-To run agents on another PC from one Paseo app, the other PC needs an SSH server and has to stay
-awake; then it is set up like an agent host (SETUP.md phase 9). Otherwise use each PC by itself.
+Use Paseo on each PC by itself. SETUP.md phase 9, which lets one app run agents on another machine,
+is written for Linux servers. It doesn't cover Windows itself, and for WSL 2 you would first have
+to make its SSH server reachable from your other PCs; this kit has no steps for that.

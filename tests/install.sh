@@ -17,6 +17,8 @@ no() { local n=$1; shift; if "$@" >/dev/null 2>&1; then echo "FAIL $n"; fails=$(
 
 # With CI set, APM refuses to change what is installed; on a normal computer it is not set.
 unset CI
+# These would send APM to the real settings instead of the throwaway home.
+unset APM_HOME CLAUDE_CONFIG_DIR CODEX_HOME XDG_CONFIG_HOME
 export HOME="$T/home"
 H=$HOME
 if [ "$mode" = windows ]; then # apm.exe finds the home folder through USERPROFILE
@@ -40,16 +42,23 @@ manifest() { # the packages to list
 }
 apm_() { (cd "$HOME" && apm "$@") >"$T/out" 2>&1 || { cat "$T/out"; return 1; }; }
 
+files() { (cd "$HOME" && find .claude -type f | sort); }              # names
+sums() { (cd "$HOME" && find .claude .codex -type f -exec cksum {} + | sort); } # and contents
+own_settings() { grep -q '"model": *"opus"' "$cl/settings.json" && grep -q "echo own" "$cl/settings.json"; }
+
+cl=$HOME/.claude
+files >"$T/before"
 # shellcheck disable=SC2086
 manifest $packages >"$HOME/.apm/apm.yml"
 apm_ install -g || fails=$((fails + 1))
 apm_ compile -g || fails=$((fails + 1))
-cl=$HOME/.claude
 for f in working-agreements git my-setup memory; do ok "rule installed: $f" test -s "$cl/rules/$f.md"; done
 for f in reviewer scout; do ok "helper agent installed: $f" test -s "$cl/agents/$f.md"; done
 for f in completion-check papercut; do ok "skill installed: $f" test -s "$cl/skills/$f/SKILL.md"; done
-ok "Codex got the rules" grep -q "Working agreements" "$HOME/.codex/AGENTS.md"
+for f in "Working agreements" Git "My setup" Memory; do ok "Codex got the rules: $f" grep -qx "# $f" "$HOME/.codex/AGENTS.md"; done
 if [ "$mode" = full ]; then
+  for f in paseo-worktree ui-audit; do ok "skill installed: $f" test -s "$cl/skills/$f/SKILL.md"; done
+  ok "helper agent installed: ui-auditor" test -s "$cl/agents/ui-auditor.md"
   for f in guards/scripts/quality-gate.sh guards/scripts/git-push-guard.py base/scripts/repo-state.sh memory/scripts/memory-health.sh; do
     ok "hook installed: $f" test -s "$cl/hooks/$f"
     ok "hook wired: $f" grep -q "hooks/${f%.py}" "$cl/settings.json"
@@ -57,19 +66,26 @@ if [ "$mode" = full ]; then
 else
   no "no kit hooks on Windows" grep -q "\.sh" "$cl/settings.json"
 fi
-ok "own hook kept" grep -q "echo own" "$cl/settings.json"
+ok "own settings and hook kept" own_settings
 ok "own rule kept" grep -qx "# mine" "$cl/rules/own.md"
 
-cp "$cl/settings.json" "$T/first.json"
+sums >"$T/first"
 apm_ install -g || fails=$((fails + 1))
-ok "second install changes nothing" cmp "$T/first.json" "$cl/settings.json"
+apm_ compile -g || fails=$((fails + 1))
+sums >"$T/second"
+ok "second install changes nothing" cmp "$T/first" "$T/second"
 
+# As in UNINSTALL.md. Compiling afterwards must not bring the rules back.
 manifest | sed 's/^  apm:$/  apm: []/' >"$HOME/.apm/apm.yml"
 apm_ install -g || fails=$((fails + 1))
-no "uninstall: kit rules gone" test -e "$cl/rules/working-agreements.md"
+for p in $packages; do rm -rf "${HOME:?}/.apm/apm_modules/_local/$p"; done
+apm_ compile -g || fails=$((fails + 1))
+files >"$T/after"
+ok "uninstall: only the user's own files are left" cmp "$T/before" "$T/after"
+cmp -s "$T/before" "$T/after" || diff "$T/before" "$T/after"
 no "uninstall: kit hooks gone" grep -q "\.sh" "$cl/settings.json"
-ok "uninstall: own hook kept" grep -q "echo own" "$cl/settings.json"
-ok "uninstall: own rule and skill kept" test -s "$cl/rules/own.md" -a -s "$cl/skills/own/SKILL.md"
+ok "uninstall: own settings and hook kept" own_settings
+ok "uninstall: own rule unchanged" grep -qx "# mine" "$cl/rules/own.md"
 
 echo; [ "$fails" = 0 ] && echo "all passed" || echo "$fails failed"
 exit $((fails > 0))
