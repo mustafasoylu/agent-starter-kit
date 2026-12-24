@@ -46,6 +46,7 @@ For the agent: how to ask.
 
 | # | Question | Default | What it decides |
 |---|---|---|---|
+| 14b | Which other computers do you work on (Windows, macOS, Linux)? Which should get the kit, and which one first? | only this one | one PC at a time, see "More than one PC" in WINDOWS.md; which machines your rules name |
 | 15 | List your servers by nickname, with system and purpose. Rough groups are fine ("6 web servers, 1 test box") | none | your rules, phase 9 |
 | 16 | On which of them should agents **write and run code**? Best is a test or build machine | none | agent hosts |
 | 17 | May agents log in to the other servers at all? **Never**, **only to look, when I ask**, or **changes too, with my yes each time** | never | the server rules |

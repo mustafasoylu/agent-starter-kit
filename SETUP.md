@@ -15,6 +15,8 @@ Find out, and write a short list to `LOG.md`:
 
 - System and version (on Windows read [WINDOWS.md](WINDOWS.md) now: is this WSL 2 or Windows
   itself, and which does the user want?), shell, free disk space, whether this is a server or someone's desk.
+- If this folder has an `ANSWERS.md` from another of the user's computers, start from it: check
+  each answer against this machine and ask only what differs.
 - Tools: `git`, `jq`, `python3`, `perl`, `rsync`, `curl`, `node`, `npm`, `gh`, `gitleaks`,
   `osv-scanner`, `semgrep`, and on Linux `bwrap` and `socat`. Versions only.
 - Agents: `claude`, `codex`, `opencode`, `paseo`, `apm`, and whether each is logged in, from

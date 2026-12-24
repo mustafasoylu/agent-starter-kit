@@ -15,6 +15,8 @@ ok() { # name, then a command that must succeed
 }
 no() { local n=$1; shift; if "$@" >/dev/null 2>&1; then echo "FAIL $n"; fails=$((fails + 1)); else echo "PASS $n"; fi; }
 
+# With CI set, APM refuses to change what is installed; on a normal computer it is not set.
+unset CI
 export HOME="$T/home"
 H=$HOME
 if [ "$mode" = windows ]; then # apm.exe finds the home folder through USERPROFILE

@@ -1,7 +1,9 @@
 # Windows
 
-There are two ways. Neither has been tested by the kit's author, who uses macOS; the installing
-agent checks each step.
+There are two ways. For both, automatic tests install and uninstall the packages; for WSL 2 they
+also run all hook tests. Nobody has used the kit day to day on Windows yet: the author uses
+macOS. The steps for Paseo, agentmemory and the sandbox are untested here, so the installing
+agent checks each one.
 
 | | WSL 2 (recommended) | Windows itself |
 |---|---|---|
@@ -28,6 +30,12 @@ written, in that window.
 - Keep code in the Linux home folder (`~/code`), not under `/mnt/c`: it is much faster there,
   and file permissions work.
 - Git, SSH keys and agent logins in WSL are separate from the ones in Windows.
+- **Install the tools inside Ubuntu, even if Windows has them.** WSL also finds Windows programs,
+  and a Windows `npm` or `git` used from Linux fails in confusing ways. For the installing agent:
+  `command -v node npm git gh claude codex` must not show a path under `/mnt/`.
+- Ubuntu's own `git` and Node are often too old. `git-guard` needs git 2.54, from Ubuntu's
+  [git-core PPA](https://launchpad.net/~git-core/+archive/ubuntu/ppa); `paseo`, `memory` and `ui`
+  need Node 22, for example with nvm.
 - Services need systemd. `systemctl --user status` should answer; if it doesn't, see
   [Microsoft's page](https://learn.microsoft.com/windows/wsl/systemd). WSL stops when nothing
   uses it, so long jobs belong on a machine that stays on.
@@ -64,3 +72,22 @@ For the installing agent, what differs from SETUP.md:
   agents not to, but no hook checks it.
 
 Servers (phase 9) work the same from both.
+
+## More than one PC
+
+Do one PC completely, use it for a week, then the next. Each PC can go its own way: WSL 2 on
+one, Windows itself on another.
+
+1. On the next PC, get the kit again and copy `ANSWERS.md` from the first one into the folder.
+   The agent starts from it and asks only what is different. Don't copy `PLAN.md` or `LOG.md`:
+   they describe the other PC.
+2. If you changed rules, also copy your own `packages` folder (`~/.local/share/agent-kit/packages`
+   in WSL and in Windows) from a PC that is set up **the same way**. The one from Windows itself
+   lacks the hooks.
+3. Sign in to the agents on each PC yourself. Never copy login files, keys or `.env` files.
+
+Rules and memory don't sync between PCs: a change on one has to be made on the others. A private
+git repo for your `packages` folder makes that easier.
+
+To run agents on another PC from one Paseo app, the other PC needs an SSH server and has to stay
+awake; then it is set up like an agent host (SETUP.md phase 9). Otherwise use each PC by itself.

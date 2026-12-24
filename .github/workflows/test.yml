@@ -61,9 +61,12 @@ jobs:
           distribution: Ubuntu-24.04
           wsl-version: 2
           additional-packages: ca-certificates curl git jq python3 perl software-properties-common
+      # WSL also finds programs installed in Windows, so look before installing Node.
       # Ubuntu's own git is older than the 2.54 that the git guard needs.
-      - name: Newer git
+      - name: Node and a newer git
         run: |
+          echo "npm before: $(command -v npm || echo none)"
+          sudo apt-get install -y nodejs npm
           sudo add-apt-repository -y ppa:git-core/ppa
           sudo apt-get install -y git
       # The kit belongs in the Linux file system, not under /mnt.
@@ -75,6 +78,10 @@ jobs:
       - name: Versions
         run: |
           export PATH="$HOME/apm/bin:$PATH"
+          for t in node npm git jq python3 apm; do
+            p=$(command -v "$t"); echo "$t: $p"
+            case $p in /mnt/*) echo "$t comes from Windows"; exit 1 ;; esac
+          done
           uname -r; git --version; python3 --version; jq --version; apm --version
       - name: Git guard
         if: ${{ !cancelled() }}

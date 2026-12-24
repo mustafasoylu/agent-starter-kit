@@ -32,8 +32,9 @@ You choose per module. Nothing depends on taking all of it.
 
 ## What you need
 
-- macOS, Linux or Windows on the main machine. On Windows, start with
-  [WINDOWS.md](WINDOWS.md): the full kit runs in WSL 2, a smaller part in Windows itself.
+- Windows, macOS or Linux on the main machine. **On Windows, start with
+  [WINDOWS.md](WINDOWS.md)**: the full kit runs in WSL 2, a smaller part in Windows itself. It
+  also covers setting up several PCs.
 - A subscription or API access for at least one coding agent. Claude Code is the best
   tested here. Codex and OpenCode work too, with fewer of the hooks.
 - About an hour for the full set, much less for `base` and `mine` alone.
@@ -95,9 +96,15 @@ needs your confirmation.
 
 ## What has been tested
 
-On macOS: the hook tests in `tests/`, and installing, reinstalling and uninstalling the
-packages in throwaway home folders. **Not tested:** Linux, Windows, the server steps, the background
-service for agentmemory, `ui-audit` as packaged here, and the plugin install commands. The
+[Automatic tests](https://github.com/mustafasoylu/agent-starter-kit/actions) run on every change:
+
+- **macOS, Ubuntu, and Ubuntu in WSL 2 on Windows:** all tests in `tests/`, and installing,
+  reinstalling and uninstalling all packages.
+- **Windows itself:** installing, reinstalling and uninstalling the smaller set.
+
+These check that the files land in the right place and that the hook scripts work. **Not
+tested:** a coding agent using the kit on Linux or Windows, Paseo on Windows and in WSL, the
+server steps, the background service for agentmemory, `ui-audit` as packaged here, and the plugin install commands. The
 installing agent is told to check each step and stop when something doesn't fit.
 
 ## Licence

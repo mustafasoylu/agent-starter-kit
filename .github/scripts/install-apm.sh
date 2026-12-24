@@ -15,6 +15,6 @@ import hashlib, sys
 got = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 sys.exit(0 if got == sys.argv[2] else f"checksum mismatch: {got}")
 PY
-case $n in *.zip) unzip -q "$n" ;; *) tar xzf "$n" ;; esac
+case $n in *.zip) python3 -m zipfile -e "$n" . ;; *) tar xzf "$n" ;; esac
 mv "${n%%.*}" bin
 echo "installed APM in $HOME/apm/bin"
