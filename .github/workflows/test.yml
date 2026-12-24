@@ -1,0 +1,117 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install APM
+        run: |
+          bash .github/scripts/install-apm.sh
+          echo "$HOME/apm/bin" >>"$GITHUB_PATH"
+      - name: Versions
+        run: git --version; python3 --version; jq --version; apm --version
+      - name: Git guard
+        if: ${{ !cancelled() }}
+        run: bash tests/git-guard.sh
+      - name: Git hooks
+        if: ${{ !cancelled() }}
+        run: bash tests/git-hooks.sh
+      - name: Quality gate
+        if: ${{ !cancelled() }}
+        run: bash tests/quality-gate.sh
+      - name: Paseo worktree
+        if: ${{ !cancelled() }}
+        run: bash tests/paseo-worktree.sh
+      - name: Memory health
+        if: ${{ !cancelled() }}
+        run: bash tests/memory-health.sh
+      - name: Install and uninstall
+        if: ${{ !cancelled() }}
+        run: bash tests/install.sh
+
+  wsl:
+    name: Windows, WSL 2
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: wsl-bash {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 2
+          additional-packages: ca-certificates curl git jq python3 perl software-properties-common
+      # Ubuntu's own git is older than the 2.54 that the git guard needs.
+      - name: Newer git
+        run: |
+          sudo add-apt-repository -y ppa:git-core/ppa
+          sudo apt-get install -y git
+      # The kit belongs in the Linux file system, not under /mnt.
+      - name: Copy the kit and install APM
+        run: |
+          mkdir -p ~/kit
+          cp -R . ~/kit/
+          bash ~/kit/.github/scripts/install-apm.sh
+      - name: Versions
+        run: |
+          export PATH="$HOME/apm/bin:$PATH"
+          uname -r; git --version; python3 --version; jq --version; apm --version
+      - name: Git guard
+        if: ${{ !cancelled() }}
+        run: bash ~/kit/tests/git-guard.sh
+      - name: Git hooks
+        if: ${{ !cancelled() }}
+        run: bash ~/kit/tests/git-hooks.sh
+      - name: Quality gate
+        if: ${{ !cancelled() }}
+        run: bash ~/kit/tests/quality-gate.sh
+      - name: Paseo worktree
+        if: ${{ !cancelled() }}
+        run: bash ~/kit/tests/paseo-worktree.sh
+      - name: Memory health
+        if: ${{ !cancelled() }}
+        run: bash ~/kit/tests/memory-health.sh
+      - name: Install and uninstall
+        if: ${{ !cancelled() }}
+        run: |
+          export PATH="$HOME/apm/bin:$PATH"
+          bash ~/kit/tests/install.sh
+
+  windows:
+    name: Windows, native
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install APM
+        shell: bash
+        run: |
+          bash .github/scripts/install-apm.sh
+          cygpath -w "$HOME/apm/bin" >>"$GITHUB_PATH"
+      - name: Install and uninstall
+        shell: bash
+        run: |
+          apm --version
+          bash tests/install.sh windows
